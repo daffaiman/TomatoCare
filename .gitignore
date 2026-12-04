@@ -1,0 +1,24 @@
+﻿venv/
+.venv/
+__pycache__/
+*.py[cod]
+.agents/
+.ipynb_checkpoints/
+
+# Model AI
+models/
+*.keras
+*.h5
+*.hdf5
+*.pb
+
+# File rahasia
+.env
+.env.*
+!.env.example
+secrets.toml
+
+# File editor dan sistem
+.vscode/
+.DS_Store
+Thumbs.db
