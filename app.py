@@ -3,10 +3,13 @@ import streamlit as st
 import keras
 import numpy as np
 import hashlib
+import io
+import math
+import warnings
 
 from pathlib import Path
 from datetime import datetime
-from PIL import Image
+from PIL import Image, ImageFile, UnidentifiedImageError
 from keras.applications.resnet50 import preprocess_input
 
 
@@ -26,7 +29,27 @@ st.set_page_config(
 # 2. CONFIGURATION
 # =====================================================
 
-MODEL_PATH = Path("models/resnet50_tomato_final.keras")
+# Path absolut relatif terhadap lokasi app.py agar tidak bergantung
+# pada working directory saat dijalankan (lokal maupun deployment).
+MODEL_PATH = (
+    Path(__file__).resolve().parent
+    / "models"
+    / "resnet50_tomato_final.keras"
+)
+
+MODEL_RELEASE_URL = (
+    "https://github.com/daffaiman/TomatoCare/"
+    "releases/download/v1.0.0/resnet50_tomato_final.keras"
+)
+
+# Batas unggahan dan decoded image untuk menghindari file rusak/
+# berukuran berlebih yang membebani memori saat diproses.
+MAX_UPLOAD_SIZE_MB = 10
+MAX_UPLOAD_SIZE_BYTES = MAX_UPLOAD_SIZE_MB * 1024 * 1024
+MAX_IMAGE_PIXELS = 25_000_000  # ~5000 x 5000 piksel
+
+Image.MAX_IMAGE_PIXELS = MAX_IMAGE_PIXELS
+ImageFile.LOAD_TRUNCATED_IMAGES = False
 
 CLASS_NAMES = [
     "Tomato_healthy",
@@ -133,8 +156,25 @@ DISEASE_INFO = {
 if "prediction_history" not in st.session_state:
     st.session_state.prediction_history = []
 
-if "processed_files" not in st.session_state:
+if (
+    "processed_files" not in st.session_state
+    or not isinstance(st.session_state.processed_files, set)
+):
     st.session_state.processed_files = set()
+
+# Cache prediksi per-sesi: hash SHA-256 gambar -> hasil prediksi.
+if (
+    "prediction_cache" not in st.session_state
+    or not isinstance(st.session_state.prediction_cache, dict)
+):
+    st.session_state.prediction_cache = {}
+
+# ID unggahan yang aktif saat riwayat terakhir dikosongkan.
+# Dipakai agar rerun otomatis setelah "Hapus Riwayat" tidak langsung
+# memasukkan kembali gambar yang sedang tampil, sedangkan unggahan
+# eksplisit berikutnya (file_id baru) tetap bisa tercatat.
+if "cleared_upload_file_id" not in st.session_state:
+    st.session_state.cleared_upload_file_id = None
 
 
 # =====================================================
@@ -350,6 +390,53 @@ def load_model():
 
 
 # =====================================================
+# 5B. IMAGE UPLOAD VALIDATION
+# =====================================================
+
+def load_valid_image(file_bytes):
+    """
+    Validasi ukuran, decode penuh, dan konversi gambar ke RGB.
+
+    Mengembalikan (image, error_message); salah satu bernilai None.
+    """
+
+    if not file_bytes:
+        return None, "File gambar kosong."
+
+    if len(file_bytes) > MAX_UPLOAD_SIZE_BYTES:
+        return (
+            None,
+            f"Ukuran gambar melebihi batas {MAX_UPLOAD_SIZE_MB} MB."
+        )
+
+    try:
+        with warnings.catch_warnings():
+            warnings.simplefilter(
+                "error", Image.DecompressionBombWarning
+            )
+
+            with Image.open(io.BytesIO(file_bytes)) as opened:
+                # Paksa decoding seluruh piksel agar file terpotong/
+                # rusak terdeteksi sebelum masuk ke pipeline prediksi.
+                opened.load()
+
+                # convert() menghasilkan objek baru yang aman dipakai
+                # setelah file sumber ditutup.
+                image = opened.convert("RGB")
+
+        return image, None
+
+    except (
+        UnidentifiedImageError,
+        Image.DecompressionBombError,
+        Image.DecompressionBombWarning,
+        OSError,
+        ValueError,
+    ) as error:
+        return None, f"Gambar tidak valid atau rusak: {error}"
+
+
+# =====================================================
 # 6. IMAGE PREPROCESSING
 # =====================================================
 
@@ -403,6 +490,41 @@ def predict_image(model, image):
         predicted_class,
         confidence,
         probabilities
+    )
+
+
+def is_valid_prediction(result):
+    """Periksa apakah entri cache berformat hasil prediksi yang valid."""
+
+    if not (
+        isinstance(result, tuple)
+        and len(result) == 3
+        and result[0] in CLASS_NAMES
+    ):
+        return False
+
+    confidence, probabilities = result[1], result[2]
+
+    if (
+        isinstance(confidence, bool)
+        or not isinstance(confidence, (int, float))
+        or not math.isfinite(confidence)
+        or not 0.0 <= confidence <= 1.0
+    ):
+        return False
+
+    if not isinstance(probabilities, list):
+        return False
+
+    if len(probabilities) != len(CLASS_NAMES):
+        return False
+
+    return all(
+        not isinstance(value, bool)
+        and isinstance(value, (int, float))
+        and math.isfinite(value)
+        and 0.0 <= value <= 1.0
+        for value in probabilities
     )
 
 
@@ -564,24 +686,42 @@ with left_col:
         uploaded_file = st.file_uploader(
             "Pilih gambar daun tomat",
             type=["jpg", "jpeg", "png"],
-            help="Gunakan gambar daun tomat yang jelas."
+            max_upload_size=MAX_UPLOAD_SIZE_MB,
+            help=(
+                "Gunakan gambar daun tomat yang jelas "
+                f"(maks. {MAX_UPLOAD_SIZE_MB} MB)."
+            )
         )
+
+        image = None
+        upload_error = None
 
         if uploaded_file is not None:
 
-            image = Image.open(
-                uploaded_file
-            ).convert("RGB")
+            file_bytes = uploaded_file.getvalue()
 
-            st.image(
-                image,
-                caption="Gambar yang diunggah",
-                width="stretch"
-            )
+            image, upload_error = load_valid_image(file_bytes)
 
-            st.success(
-                f"Gambar berhasil dimuat: {uploaded_file.name}"
-            )
+            if upload_error is not None:
+
+                st.error(upload_error)
+
+                st.caption(
+                    "Silakan unggah file JPG, JPEG, atau PNG "
+                    "yang valid dan tidak rusak."
+                )
+
+            else:
+
+                st.image(
+                    image,
+                    caption="Gambar yang diunggah",
+                    width="stretch"
+                )
+
+                st.success(
+                    f"Gambar berhasil dimuat: {uploaded_file.name}"
+                )
 
         else:
 
@@ -611,12 +751,20 @@ with right_col:
             unsafe_allow_html=True
         )
 
-        if uploaded_file is None:
+        if image is None:
 
-            st.info(
-                "Hasil klasifikasi akan ditampilkan di sini "
-                "setelah gambar diunggah."
-            )
+            if upload_error is not None:
+
+                st.error(
+                    "Prediksi dibatalkan karena gambar tidak valid."
+                )
+
+            else:
+
+                st.info(
+                    "Hasil klasifikasi akan ditampilkan di sini "
+                    "setelah gambar diunggah."
+                )
 
             st.markdown("""
             <div style="
@@ -635,24 +783,60 @@ with right_col:
 
             try:
 
-                with st.spinner(
-                    "AI sedang menganalisis gambar..."
-                ):
-
-                    model = load_model()
-
-                    predicted_class, confidence, probabilities = (
-                        predict_image(model, image)
-                    )
-
-                # Buat identitas gambar untuk mencegah
-                # penyimpanan berulang saat Streamlit rerun.
+                # Hitung identitas gambar lebih dulu agar hasil
+                # prediksi bisa diambil dari cache tanpa inferensi ulang.
                 file_hash = hashlib.sha256(
                     uploaded_file.getvalue()
                 ).hexdigest()
 
-                # Simpan riwayat hanya jika gambar belum tercatat.
-                if file_hash not in st.session_state.processed_files:
+                cached_result = (
+                    st.session_state.prediction_cache.get(file_hash)
+                )
+
+                if is_valid_prediction(cached_result):
+
+                    # Cache hit: pakai hasil sebelumnya tanpa inferensi.
+                    (
+                        predicted_class,
+                        confidence,
+                        probabilities,
+                    ) = cached_result
+
+                else:
+
+                    with st.spinner(
+                        "AI sedang menganalisis gambar..."
+                    ):
+
+                        model = load_model()
+
+                        (
+                            predicted_class,
+                            confidence,
+                            probabilities,
+                        ) = predict_image(model, image)
+
+                    # Simpan hanya nilai primitif agar aman di
+                    # session_state dan tidak menyimpan objek PIL/model.
+                    st.session_state.prediction_cache[file_hash] = (
+                        predicted_class,
+                        confidence,
+                        [float(value) for value in probabilities]
+                    )
+
+                # Simpan riwayat hanya jika gambar belum tercatat pada
+                # sesi ini dan bukan unggahan yang aktif saat riwayat
+                # terakhir dikosongkan.
+                upload_was_cleared = (
+                    st.session_state.cleared_upload_file_id is not None
+                    and getattr(uploaded_file, "file_id", None)
+                    == st.session_state.cleared_upload_file_id
+                )
+
+                if (
+                    file_hash not in st.session_state.processed_files
+                    and not upload_was_cleared
+                ):
 
                     history_entry = {
                         "Waktu": datetime.now().strftime(
@@ -730,6 +914,21 @@ with right_col:
                 st.caption(
                     "Nilai probabilitas merupakan keluaran model "
                     "dan bukan jaminan diagnosis penyakit."
+                )
+
+            except FileNotFoundError:
+
+                st.error(
+                    "File model tidak ditemukan. Prediksi belum dapat "
+                    "dijalankan."
+                )
+
+                st.markdown(
+                    f"Letakkan file `resnet50_tomato_final.keras` di "
+                    f"`{MODEL_PATH.parent}` atau unduh dari "
+                    "[GitHub Release v1.0.0]"
+                    f"({MODEL_RELEASE_URL}). "
+                    "Lihat `MODEL_SETUP.md` untuk panduan lengkap."
                 )
 
             except Exception as error:
@@ -829,17 +1028,19 @@ if history:
             use_container_width=True
         ):
 
-            # Cegah gambar yang sedang terunggah
-            # langsung masuk lagi setelah riwayat dihapus.
-            if uploaded_file is not None:
+            # Reset state deduplikasi agar gambar yang sama dapat
+            # dicatat lagi bila diunggah ulang secara eksplisit.
+            st.session_state.processed_files = set()
 
-                current_hash = hashlib.sha256(
-                    uploaded_file.getvalue()
-                ).hexdigest()
-
-                st.session_state.processed_files.add(
-                    current_hash
-                )
+            # Tandai unggahan yang sedang aktif supaya rerun otomatis
+            # setelah penghapusan tidak menambahkannya kembali.
+            # prediction_cache sengaja dipertahankan agar rerun dan
+            # unggahan ulang tidak memicu inferensi model lagi.
+            st.session_state.cleared_upload_file_id = (
+                getattr(uploaded_file, "file_id", None)
+                if uploaded_file is not None
+                else None
+            )
 
             st.session_state.prediction_history = []
 
