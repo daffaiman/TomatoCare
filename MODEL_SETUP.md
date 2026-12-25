@@ -1,26 +1,35 @@
 # Panduan Penyiapan Model TomatoCare
 
-Dokumen ini menjelaskan cara memperoleh, memverifikasi, dan menempatkan file model `resnet50_tomato_final.keras` yang dibutuhkan oleh `app.py`.
+Dokumen ini menjelaskan cara memperoleh, memverifikasi, dan menempatkan file model `resnet50_tomato_clean_final.keras` yang dibutuhkan oleh `app.py`.
 
 ## 1. Mengapa model tidak ada di repository?
 
-- Ukuran file model adalah **216.937.093 byte (~207 MiB)**, melebihi batas GitHub **100 MiB per file** untuk Git biasa.
+- Ukuran file model utama adalah **197.878.855 byte (~189 MiB)**, melebihi batas GitHub **100 MiB per file** untuk Git biasa.
 - `.gitignore` secara sengaja mengecualikan `models/`, `*.keras`, `*.h5`, `*.hdf5`, dan `*.pb`.
 - Model didistribusikan terpisah melalui **GitHub Release**. Jangan memaksa commit file `.keras` ke Git biasa.
+- **Release v1.0.0 (model lama `resnet50_tomato_final.keras`) tetap dipertahankan** untuk referensi/rollback. Model default aplikasi saat ini adalah aset Release v2.0.0.
 
 ## 2. Sumber model yang terverifikasi
 
-Sumber resmi yang diverifikasi dari repository `daffaiman/TomatoCare`:
+Sumber resmi model utama yang diverifikasi dari repository `daffaiman/TomatoCare`:
 
 | Item | Nilai |
 | --- | --- |
-| Release | `TomatoCare AI v1.0.0` (tag `v1.0.0`, 2026-12-04) |
+| Release | `TomatoCare AI v2.0.0` (tag `v2.0.0`) |
+| Nama aset | `resnet50_tomato_clean_final.keras` |
+| URL unduhan | `https://github.com/daffaiman/TomatoCare/releases/download/v2.0.0/resnet50_tomato_clean_final.keras` |
+| Ukuran | `197878855` byte |
+| SHA-256 | `bf901d88a6b5387b5078dff8c7d3508b4281c3dd667aebd244a925c156c8d1bf` |
+
+Model lama (tetap dipertahankan, bukan default):
+
+| Item | Nilai |
+| --- | --- |
+| Release | `TomatoCare AI v1.0.0` (tag `v1.0.0`) |
 | Nama aset | `resnet50_tomato_final.keras` |
 | URL unduhan | `https://github.com/daffaiman/TomatoCare/releases/download/v1.0.0/resnet50_tomato_final.keras` |
 | Ukuran | `216937093` byte |
-| SHA-256 (dari metadata Release GitHub) | `73578e7fa3c004bc8441d713db925edad849ae10eb4c18560b2efb9bf67c4623` |
-
-URL di atas telah diverifikasi dengan permintaan HEAD (HTTP 200, `Content-Length: 216937093`). File model lokal di `models/resnet50_tomato_final.keras` memiliki SHA-256 yang **sama persis** dengan digest Release.
+| SHA-256 | `73578e7fa3c004bc8441d713db925edad849ae10eb4c18560b2efb9bf67c4623` |
 
 ## 3. Cara mengunduh dan menempatkan model
 
@@ -30,60 +39,60 @@ URL di atas telah diverifikasi dengan permintaan HEAD (HTTP 200, `Content-Length
 cd "C:\S2 Ilmu Komputer\Data Science\TomatoCare"
 New-Item -ItemType Directory -Force -Path models | Out-Null
 Invoke-WebRequest `
-  -Uri "https://github.com/daffaiman/TomatoCare/releases/download/v1.0.0/resnet50_tomato_final.keras" `
-  -OutFile "models\resnet50_tomato_final.keras"
-Get-FileHash -Algorithm SHA256 "models\resnet50_tomato_final.keras"
+  -Uri "https://github.com/daffaiman/TomatoCare/releases/download/v2.0.0/resnet50_tomato_clean_final.keras" `
+  -OutFile "models\resnet50_tomato_clean_final.keras"
+Get-FileHash -Algorithm SHA256 "models\resnet50_tomato_clean_final.keras"
 ```
 
 ### curl (macOS / Linux / Git Bash)
 
 ```bash
 mkdir -p models
-curl -L --fail -o models/resnet50_tomato_final.keras \
-  "https://github.com/daffaiman/TomatoCare/releases/download/v1.0.0/resnet50_tomato_final.keras"
-sha256sum models/resnet50_tomato_final.keras
+curl -L --fail -o models/resnet50_tomato_clean_final.keras \
+  "https://github.com/daffaiman/TomatoCare/releases/download/v2.0.0/resnet50_tomato_clean_final.keras"
+sha256sum models/resnet50_tomato_clean_final.keras
 ```
 
 ### Browser
 
-1. Buka https://github.com/daffaiman/TomatoCare/releases/tag/v1.0.0
-2. Unduh aset `resnet50_tomato_final.keras` pada bagian **Assets**.
-3. Pindahkan berkas ke `TomatoCare/models/resnet50_tomato_final.keras`.
+1. Buka https://github.com/daffaiman/TomatoCare/releases/tag/v2.0.0
+2. Unduh aset `resnet50_tomato_clean_final.keras` pada bagian **Assets**.
+3. Pindahkan berkas ke `TomatoCare/models/resnet50_tomato_clean_final.keras`.
 
 ### Verifikasi
 
 Bandingkan hash hasil perintah di atas dengan:
 
 ```text
-73578e7fa3c004bc8441d713db925edad849ae10eb4c18560b2efb9bf67c4623
+bf901d88a6b5387b5078dff8c7d3508b4281c3dd667aebd244a925c156c8d1bf
 ```
 
-Pastikan juga ukuran berkas `216937093` byte. Jika berbeda, unduh ulang.
+Pastikan juga ukuran berkas `197878855` byte. Jika berbeda, unduh ulang.
 
 ## 4. Lokasi yang dibaca aplikasi
 
 `app.py` menghitung lokasi model secara absolut dari lokasi berkasnya:
 
 ```python
-MODEL_PATH = Path(__file__).resolve().parent / "models" / "resnet50_tomato_final.keras"
+MODEL_PATH = Path(__file__).resolve().parent / "models" / "resnet50_tomato_clean_final.keras"
 ```
 
 Jadi, meskipun `streamlit run` dipanggil dari direktori lain, aplikasi tetap mencari:
 
 ```text
-<direktori app.py>/models/resnet50_tomato_final.keras
+<direktori app.py>/models/resnet50_tomato_clean_final.keras
 ```
 
-Jika berkas tidak ada, panel hasil prediksi menampilkan pesan error yang jelas beserta tautan Release v1.0.0 dan arahan untuk melihat `MODEL_SETUP.md` — aplikasi tidak crash.
+Jika berkas tidak ada, panel hasil prediksi menampilkan pesan error yang jelas beserta tautan Release v2.0.0 dan arahan untuk melihat `MODEL_SETUP.md` ? aplikasi tidak crash.
 
 ## 5. Spesifikasi model (terverifikasi dari arsip `.keras`)
 
-- Format: Keras 3 `.keras` (zip berisi `metadata.json`, `config.json`, `model.weights.h5`); `date_saved: 2026-12-02@04:16:05`, `keras_version: 3.13.2`.
-- Backbone: ResNet50 (179 layer: `conv1_pad` … `conv5_block3_out`).
+- Format: Keras 3 `.keras` (zip berisi `metadata.json`, `config.json`, `model.weights.h5`).
+- Backbone: ResNet50 (179 layer: `conv1_pad` ? `conv5_block3_out`).
 - Input: `(None, 224, 224, 3)`.
-- Head: `GlobalAveragePooling2D` → `Dropout(0.3)` → `Dense(256, relu)` → `Dense(4, softmax)`.
+- Head: `GlobalAveragePooling2D` ? `Dense(256, relu)` ? `Dropout(0.3)` ? `Dense(4, softmax)`.
 - Output: `(None, 4)`.
-- Preprocessing: `keras.applications.resnet50.preprocess_input` (RGB, resize 224 × 224, **tanpa** pembagian 255 tambahan).
+- Preprocessing: `keras.applications.resnet50.preprocess_input` (RGB, resize 224 ? 224, **tanpa** pembagian 255 tambahan).
 - Load saat inferensi: `keras.models.load_model(MODEL_PATH, compile=False)` dengan `@st.cache_resource`.
 
 ## 6. Pemetaan indeks kelas
@@ -109,6 +118,6 @@ Arsip model **tidak** berisi `class_names`, `class_indices`, atau `class_to_inde
 | --- | --- |
 | Pesan "File model tidak ditemukan" | File belum ada di `models/` atau nama salah. Unduh sesuai Bagian 3. |
 | Error saat `load_model` / file gagal dibuka | Unduhan terpotong; cek SHA-256 dan ukuran lalu unduh ulang. |
-| `ModuleNotFoundError` saat memuat model | Jalankan `pip install -r requirements.txt` di virtual environment yang aktif (Keras 3.13.2 + TensorFlow 2.20.0). |
-| Prediksi terasa lambat pada CPU | Normal untuk ResNet50 (~207 MiB); pemuatan hanya sekali per proses berkat `@st.cache_resource`. |
+| `ModuleNotFoundError` saat memuat model | Jalankan `pip install -r requirements.txt` di virtual environment yang aktif (Keras 3.15.1 + TensorFlow 2.22.0). |
+| Prediksi terasa lambat pada CPU | Normal untuk ResNet50 (~189 MiB); pemuatan hanya sekali per proses berkat `@st.cache_resource`. |
 | Rerun Streamlit tidak mengunduh ulang model | Model berada di disk lokal, bukan diunduh otomatis oleh aplikasi. |

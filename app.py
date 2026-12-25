@@ -34,12 +34,12 @@ st.set_page_config(
 MODEL_PATH = (
     Path(__file__).resolve().parent
     / "models"
-    / "resnet50_tomato_final.keras"
+    / "resnet50_tomato_clean_final.keras"
 )
 
 MODEL_RELEASE_URL = (
     "https://github.com/daffaiman/TomatoCare/"
-    "releases/download/v1.0.0/resnet50_tomato_final.keras"
+    "releases/download/v2.0.0/resnet50_tomato_clean_final.keras"
 )
 
 # Batas unggahan dan decoded image untuk menghindari file rusak/
@@ -924,9 +924,9 @@ with right_col:
                 )
 
                 st.markdown(
-                    f"Letakkan file `resnet50_tomato_final.keras` di "
+                    f"Letakkan file `{MODEL_PATH.name}` di "
                     f"`{MODEL_PATH.parent}` atau unduh dari "
-                    "[GitHub Release v1.0.0]"
+                    "[GitHub Release v2.0.0]"
                     f"({MODEL_RELEASE_URL}). "
                     "Lihat `MODEL_SETUP.md` untuk panduan lengkap."
                 )

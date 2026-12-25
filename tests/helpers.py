@@ -17,7 +17,7 @@ from streamlit.testing.v1 import AppTest
 
 ROOT = Path(__file__).resolve().parents[1]
 APP_PATH = str(ROOT / "app.py")
-MODEL_PATH = ROOT / "models" / "resnet50_tomato_final.keras"
+MODEL_PATH = ROOT / "models" / "resnet50_tomato_clean_final.keras"
 # Lokasi dataset PlantVillage untuk pengujian model asli dapat
 # dikonfigurasi lewat environment variable, tanpa path absolut tetap.
 DATASET_DIR_ENV = "TOMATOCARE_DATASET_DIR"

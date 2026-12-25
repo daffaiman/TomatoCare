@@ -17,12 +17,12 @@ from PIL import Image
 from helpers import APP_PATH, MODEL_PATH, ROOT
 
 MODEL_SHA256 = (
-    "73578e7fa3c004bc8441d713db925edad849ae10eb4c18560b2efb9bf67c4623"
+    "bf901d88a6b5387b5078dff8c7d3508b4281c3dd667aebd244a925c156c8d1bf"
 )
-MODEL_SIZE = 216937093
+MODEL_SIZE = 197878855
 RELEASE_URL = (
     "https://github.com/daffaiman/TomatoCare/"
-    "releases/download/v1.0.0/resnet50_tomato_final.keras"
+    "releases/download/v2.0.0/resnet50_tomato_clean_final.keras"
 )
 
 
@@ -31,8 +31,8 @@ class BasicsTests(unittest.TestCase):
     def test_required_libraries_import(self):
         for module, expected in (
             (streamlit, "1.68.0"),
-            (tensorflow, "2.20.0"),
-            (keras, "3.13.2"),
+            (tensorflow, "2.22.0"),
+            (keras, "3.15.1"),
             (numpy, "2.4.6"),
             (Image, "11.3.0"),
         ):
@@ -117,8 +117,8 @@ class BasicsTests(unittest.TestCase):
             [layer.name for layer in model.layers[-4:]],
             [
                 "global_average_pooling2d",
-                "dropout",
                 "dense",
+                "dropout",
                 "dense_1",
             ],
         )

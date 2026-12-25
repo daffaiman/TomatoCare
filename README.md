@@ -26,8 +26,8 @@ Versi berikut adalah versi yang terpasang dan telah diuji pada lingkungan proyek
 | --- | --- | --- |
 | Python | 3.11.9 | Runtime |
 | Streamlit | 1.68.0 | Antarmuka web |
-| TensorFlow | 2.20.0 | Backend Deep Learning |
-| Keras | 3.13.2 | Memuat dan menjalankan model `.keras` |
+| TensorFlow | 2.22.0 | Backend Deep Learning |
+| Keras | 3.15.1 | Memuat dan menjalankan model `.keras` |
 | NumPy | 2.4.6 | Array dan preprocessing numerik |
 | Pillow | 11.3.0 | Decode, validasi, dan konversi gambar |
 
@@ -37,7 +37,7 @@ Dependensi dideklarasikan pada `requirements.txt` dengan pin versi eksak. Tidak 
 
 ## 3. Model ResNet50
 
-File model: `models/resnet50_tomato_final.keras` (**216.937.093 byte / ~207 MiB**, tidak disimpan di Git — lihat `MODEL_SETUP.md`).
+File model: `models/resnet50_tomato_clean_final.keras` (**197.878.855 byte / ~189 MiB**, tidak disimpan di Git ? lihat `MODEL_SETUP.md`).
 
 Spesifikasi yang terverifikasi dari arsitektur file `.keras`:
 
@@ -87,7 +87,7 @@ TomatoCare/
 ├── requirements.txt           # Dependensi dengan versi pin
 ├── app.py                     # Aplikasi Streamlit (titik masuk utama)
 ├── models/
-│   └── resnet50_tomato_final.keras   # Model (diunduh terpisah, diabaikan Git)
+│   └── resnet50_tomato_clean_final.keras   # Model utama (diunduh terpisah, diabaikan Git)
 └── tests/
     ├── helpers.py             # Utilitas & fixture bersama untuk pengujian
     ├── test_basics.py         # Import, kompilasi, struktur, model
@@ -140,16 +140,16 @@ python -m pip install -r requirements.txt
 
 ## 8. Mendapatkan dan Menempatkan Model
 
-Model **tidak** ikut ter-commit ke Git (melebihi batas 100 MiB per file GitHub dan sengaja dikecualikan oleh `.gitignore`). Unduh dari **GitHub Release v1.0.0** yang telah diverifikasi:
+Model **tidak** ikut ter-commit ke Git (melebihi batas 100 MiB per file GitHub dan sengaja dikecualikan oleh `.gitignore`). Unduh model utama dari **GitHub Release v2.0.0** yang telah diverifikasi. **Release v1.0.0 (model lama `resnet50_tomato_final.keras`) tetap dipertahankan** untuk referensi/rollback, tetapi bukan model default aplikasi saat ini.
 
-- URL: `https://github.com/daffaiman/TomatoCare/releases/download/v1.0.0/resnet50_tomato_final.keras`
-- Ukuran: `216937093` byte
-- SHA-256: `73578e7fa3c004bc8441d713db925edad849ae10eb4c18560b2efb9bf67c4623`
+- URL: `https://github.com/daffaiman/TomatoCare/releases/download/v2.0.0/resnet50_tomato_clean_final.keras`
+- Ukuran: `197878855` byte
+- SHA-256: `bf901d88a6b5387b5078dff8c7d3508b4281c3dd667aebd244a925c156c8d1bf`
 
 Letakkan berkas di:
 
 ```text
-TomatoCare/models/resnet50_tomato_final.keras
+TomatoCare/models/resnet50_tomato_clean_final.keras
 ```
 
 Contoh unduhan via PowerShell:
@@ -157,18 +157,18 @@ Contoh unduhan via PowerShell:
 ```powershell
 New-Item -ItemType Directory -Force -Path models | Out-Null
 Invoke-WebRequest `
-  -Uri "https://github.com/daffaiman/TomatoCare/releases/download/v1.0.0/resnet50_tomato_final.keras" `
-  -OutFile "models/resnet50_tomato_final.keras"
-Get-FileHash -Algorithm SHA256 "models/resnet50_tomato_final.keras"
+  -Uri "https://github.com/daffaiman/TomatoCare/releases/download/v2.0.0/resnet50_tomato_clean_final.keras" `
+  -OutFile "models/resnet50_tomato_clean_final.keras"
+Get-FileHash -Algorithm SHA256 "models/resnet50_tomato_clean_final.keras"
 ```
 
 Contoh via `curl` (macOS/Linux/Git Bash):
 
 ```bash
 mkdir -p models
-curl -L -o models/resnet50_tomato_final.keras \
-  "https://github.com/daffaiman/TomatoCare/releases/download/v1.0.0/resnet50_tomato_final.keras"
-sha256sum models/resnet50_tomato_final.keras
+curl -L -o models/resnet50_tomato_clean_final.keras \
+  "https://github.com/daffaiman/TomatoCare/releases/download/v2.0.0/resnet50_tomato_clean_final.keras"
+sha256sum models/resnet50_tomato_clean_final.keras
 ```
 
 Detail lengkap dan pemecahan masalah ada di **`MODEL_SETUP.md`**. Bila model belum ada, aplikasi menampilkan pesan error yang jelas beserta tautan unduhan (tidak menampilkan traceback internal).

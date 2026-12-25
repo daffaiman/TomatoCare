@@ -162,7 +162,7 @@ class InterfaceAndRegressionTests(AppTestCase):
         with patch(
             "keras.models.load_model",
             side_effect=FileNotFoundError(
-                "File model tidak ditemukan: models/resnet50_tomato_final.keras"
+                "File model tidak ditemukan: models/resnet50_tomato_clean_final.keras"
             ),
         ):
             at = AppTest.from_file(APP_PATH, default_timeout=30).run()
@@ -177,9 +177,9 @@ class InterfaceAndRegressionTests(AppTestCase):
             errors,
         )
         guidance = " ".join(m.value for m in at.markdown)
-        self.assertIn("GitHub Release v1.0.0", guidance)
+        self.assertIn("GitHub Release v2.0.0", guidance)
         self.assertIn("MODEL_SETUP.md", guidance)
-        self.assertIn("resnet50_tomato_final.keras", guidance)
+        self.assertIn("resnet50_tomato_clean_final.keras", guidance)
         self.assertEqual(
             len(at.session_state["prediction_cache"]), 0
         )
