@@ -5,6 +5,10 @@ import numpy as np
 import hashlib
 import io
 import math
+import os
+import requests
+import tempfile
+import time
 import warnings
 
 from pathlib import Path
@@ -41,6 +45,23 @@ MODEL_RELEASE_URL = (
     "https://github.com/daffaiman/TomatoCare/"
     "releases/download/v2.0.0/resnet50_tomato_clean_final.keras"
 )
+
+# Identitas terverifikasi aset GitHub Release v2.0.0.
+MODEL_EXPECTED_SIZE = 197878855
+MODEL_SHA256 = (
+    "bf901d88a6b5387b5078dff8c7d3508b4281c3dd667aebd244a925c156c8d1bf"
+)
+
+# Streaming 1 MiB per potongan dengan timeout (connect, read) agar
+# pengunduhan ~189 MiB tidak membebani memori maupun menggantung selamanya.
+MODEL_DOWNLOAD_CHUNK_SIZE = 1024 * 1024
+MODEL_DOWNLOAD_TIMEOUT = (10, 60)
+MODEL_DOWNLOAD_MAX_SECONDS = 600  # batas total agar unduhan tidak menggantung
+
+
+class ModelProvisionError(Exception):
+    """Error saat menyediakan, mengunduh, atau memvalidasi file model."""
+
 
 # Batas unggahan dan decoded image untuk menghindari file rusak/
 # berukuran berlebih yang membebani memori saat diproses.
@@ -370,16 +391,199 @@ st.markdown("""
 
 
 # =====================================================
-# 5. MODEL LOADING
+# 5. MODEL PROVISIONING & LOADING
 # =====================================================
+
+def _sha256_file(path):
+    """Hitung SHA-256 secara streaming agar penggunaan memori efisien."""
+
+    digest = hashlib.sha256()
+
+    with open(path, "rb") as file_obj:
+        for chunk in iter(
+            lambda: file_obj.read(MODEL_DOWNLOAD_CHUNK_SIZE), b""
+        ):
+            digest.update(chunk)
+
+    return digest.hexdigest()
+
+
+def _validate_model_file(path):
+    """
+    Periksa ukuran dan SHA-256 file model terhadap Release v2.0.0.
+
+    Mengembalikan (is_valid, detail_error); detail_error None bila valid.
+    """
+
+    if not path.is_file():
+        return False, f"File model tidak ditemukan: {path}"
+
+    actual_size = path.stat().st_size
+    if actual_size != MODEL_EXPECTED_SIZE:
+        return (
+            False,
+            f"ukuran {actual_size} byte (diharapkan "
+            f"{MODEL_EXPECTED_SIZE} byte)",
+        )
+
+    actual_hash = _sha256_file(path)
+    if actual_hash != MODEL_SHA256:
+        return (
+            False,
+            f"SHA-256 {actual_hash} (diharapkan {MODEL_SHA256})",
+        )
+
+    return True, None
+
+
+def download_model():
+    """
+    Unduh model dari GitHub Release v2.0.0 secara streaming ke MODEL_PATH.
+
+    Data ditulis ke berkas sementara pada folder yang sama, divalidasi
+    ukuran dan SHA-256-nya, lalu dipindahkan secara atomik ke MODEL_PATH.
+    Berkas yang tidak valid tidak pernah ditempatkan di MODEL_PATH.
+    """
+
+    MODEL_PATH.parent.mkdir(parents=True, exist_ok=True)
+
+    temp_path = None
+    total_bytes = 0
+    started_at = time.monotonic()
+
+    try:
+        with requests.get(
+            MODEL_RELEASE_URL,
+            stream=True,
+            timeout=MODEL_DOWNLOAD_TIMEOUT,
+        ) as response:
+            response.raise_for_status()
+
+            content_length = response.headers.get("Content-Length")
+            if content_length is not None:
+                try:
+                    declared_size = int(content_length)
+                except (TypeError, ValueError):
+                    declared_size = None
+
+                if (
+                    declared_size is not None
+                    and declared_size != MODEL_EXPECTED_SIZE
+                ):
+                    raise ModelProvisionError(
+                        "Ukuran aset di server tidak sesuai dengan "
+                        f"Release v2.0.0: {declared_size} byte "
+                        f"(diharapkan {MODEL_EXPECTED_SIZE} byte)."
+                    )
+
+            with tempfile.NamedTemporaryFile(
+                mode="wb",
+                dir=MODEL_PATH.parent,
+                prefix=f".{MODEL_PATH.name}.",
+                suffix=".part",
+                delete=False,
+            ) as temp_file:
+                temp_path = Path(temp_file.name)
+
+                for chunk in response.iter_content(
+                    chunk_size=MODEL_DOWNLOAD_CHUNK_SIZE
+                ):
+                    if not chunk:
+                        continue
+
+                    if (
+                        time.monotonic() - started_at
+                        >= MODEL_DOWNLOAD_MAX_SECONDS
+                    ):
+                        raise ModelProvisionError(
+                            "Unduhan melebihi batas waktu total "
+                            f"({MODEL_DOWNLOAD_MAX_SECONDS} detik); "
+                            "file tidak dimuat."
+                        )
+
+                    total_bytes += len(chunk)
+                    if total_bytes > MODEL_EXPECTED_SIZE:
+                        raise ModelProvisionError(
+                            "Unduhan melebihi ukuran yang diharapkan "
+                            f"({MODEL_EXPECTED_SIZE} byte); "
+                            "file tidak dimuat."
+                        )
+
+                    temp_file.write(chunk)
+
+        if total_bytes != MODEL_EXPECTED_SIZE:
+            raise ModelProvisionError(
+                "Unduhan terpotong: hanya diterima "
+                f"{total_bytes} dari {MODEL_EXPECTED_SIZE} byte; "
+                "file tidak dimuat."
+            )
+
+        is_valid, detail = _validate_model_file(temp_path)
+        if not is_valid:
+            raise ModelProvisionError(
+                "Validasi SHA-256 gagal setelah pengunduhan "
+                f"({detail}); file tidak dimuat."
+            )
+
+        # Jika sesi lain selesai mengunduh lebih dulu, gunakan hasilnya.
+        if MODEL_PATH.is_file():
+            existing_valid, _ = _validate_model_file(MODEL_PATH)
+            if existing_valid:
+                return
+
+        os.replace(temp_path, MODEL_PATH)
+        temp_path = None
+
+    except ModelProvisionError:
+        raise
+    except requests.exceptions.RequestException as error:
+        raise ModelProvisionError(
+            "Gagal mengunduh model dari GitHub Release v2.0.0 "
+            f"({error}). Periksa koneksi internet lalu coba lagi."
+        ) from error
+    except OSError as error:
+        raise ModelProvisionError(
+            "Gagal menyimpan file model ke "
+            f"{MODEL_PATH.parent}: {error}. "
+            "Periksa ruang disk dan izin penulisan."
+        ) from error
+    finally:
+        if temp_path is not None:
+            try:
+                temp_path.unlink(missing_ok=True)
+            except OSError:
+                pass
+
+
+def ensure_model_file():
+    """
+    Pastikan model valid tersedia di MODEL_PATH.
+
+    Pengunduhan otomatis hanya dilakukan bila file belum ada atau tidak
+    lolos validasi ukuran/SHA-256. Setelah tersedia, pemanggilan berikutnya
+    tidak mengunduh ulang.
+    """
+
+    MODEL_PATH.parent.mkdir(parents=True, exist_ok=True)
+
+    if MODEL_PATH.is_file():
+        is_valid, detail = _validate_model_file(MODEL_PATH)
+        if is_valid:
+            return
+
+        # Berkas lokal rusak: ganti hanya setelah unduhan baru tervalidasi.
+        print(
+            f"[TomatoCare] Model lokal tidak valid ({detail}); "
+            "mengunduh ulang dari GitHub Release v2.0.0."
+        )
+
+    download_model()
+
 
 @st.cache_resource
 def load_model():
 
-    if not MODEL_PATH.exists():
-        raise FileNotFoundError(
-            f"File model tidak ditemukan: {MODEL_PATH}"
-        )
+    ensure_model_file()
 
     model = keras.models.load_model(
         MODEL_PATH,
@@ -914,6 +1118,21 @@ with right_col:
                 st.caption(
                     "Nilai probabilitas merupakan keluaran model "
                     "dan bukan jaminan diagnosis penyakit."
+                )
+
+            except ModelProvisionError as error:
+
+                st.error(
+                    "Model gagal disiapkan. Prediksi belum dapat "
+                    f"dijalankan: {error}"
+                )
+
+                st.markdown(
+                    f"Aplikasi mengunduh `{MODEL_PATH.name}` otomatis "
+                    "dari [GitHub Release v2.0.0]"
+                    f"({MODEL_RELEASE_URL}) ke `{MODEL_PATH.parent}`. "
+                    "Pastikan koneksi internet tersedia, atau ikuti "
+                    "panduan manual di `MODEL_SETUP.md`."
                 )
 
             except FileNotFoundError:

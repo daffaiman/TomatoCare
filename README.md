@@ -30,8 +30,9 @@ Versi berikut adalah versi yang terpasang dan telah diuji pada lingkungan proyek
 | Keras | 3.15.1 | Memuat dan menjalankan model `.keras` |
 | NumPy | 2.4.6 | Array dan preprocessing numerik |
 | Pillow | 11.3.0 | Decode, validasi, dan konversi gambar |
+| requests | 2.34.2 | Unduh otomatis model dari GitHub Release v2.0.0 |
 
-Dependensi dideklarasikan pada `requirements.txt` dengan pin versi eksak. Tidak ada dependensi tambahan yang diperlukan untuk menjalankan aplikasi maupun pengujian (`unittest` bawaan Python).
+Dependensi dideklarasikan pada `requirements.txt` dengan pin versi eksak. Pengujian menggunakan `unittest` bawaan Python tanpa dependensi tambahan.
 
 ---
 
@@ -91,6 +92,7 @@ TomatoCare/
 └── tests/
     ├── helpers.py             # Utilitas & fixture bersama untuk pengujian
     ├── test_basics.py         # Import, kompilasi, struktur, model
+    ├── test_model_download.py # Unduh otomatis & validasi SHA-256 model
     ├── test_image_upload.py   # Validasi & error handling unggahan
     ├── test_prediction.py     # Preprocessing, prediksi, urutan kelas
     ├── test_cache.py          # Cache SHA-256 & penanganan cache rusak
@@ -140,7 +142,7 @@ python -m pip install -r requirements.txt
 
 ## 8. Mendapatkan dan Menempatkan Model
 
-Model **tidak** ikut ter-commit ke Git (melebihi batas 100 MiB per file GitHub dan sengaja dikecualikan oleh `.gitignore`). Unduh model utama dari **GitHub Release v2.0.0** yang telah diverifikasi. **Release v1.0.0 (model lama `resnet50_tomato_final.keras`) tetap dipertahankan** untuk referensi/rollback, tetapi bukan model default aplikasi saat ini.
+Model **tidak** ikut ter-commit ke Git (melebihi batas 100 MiB per file GitHub dan sengaja dikecualikan oleh `.gitignore`). Aplikasi mengunduh model utama secara otomatis dari **GitHub Release v2.0.0** ke `models/resnet50_tomato_clean_final.keras` saat prediksi pertama memerlukan model, dengan streaming, pengecekan ukuran (`197878855` byte), dan verifikasi SHA-256 sebelum memuat. Jika unduhan gagal atau checksum tidak cocok, aplikasi menampilkan pesan error yang jelas dan **tidak** memuat berkas yang tidak valid. **Release v1.0.0 (model lama `resnet50_tomato_final.keras`) tetap dipertahankan** untuk referensi/rollback, tetapi bukan model default aplikasi saat ini.
 
 - URL: `https://github.com/daffaiman/TomatoCare/releases/download/v2.0.0/resnet50_tomato_clean_final.keras`
 - Ukuran: `197878855` byte
@@ -171,7 +173,7 @@ curl -L -o models/resnet50_tomato_clean_final.keras \
 sha256sum models/resnet50_tomato_clean_final.keras
 ```
 
-Detail lengkap dan pemecahan masalah ada di **`MODEL_SETUP.md`**. Bila model belum ada, aplikasi menampilkan pesan error yang jelas beserta tautan unduhan (tidak menampilkan traceback internal).
+Langkah manual di atas bersifat opsional (misalnya untuk menyiapkan model sebelum aplikasi dijalankan). Detail lengkap dan pemecahan masalah ada di **`MODEL_SETUP.md`**. Bila pengunduhan otomatis gagal, aplikasi menampilkan pesan error yang jelas beserta tautan unduhan (tidak menampilkan traceback internal).
 
 ---
 
@@ -237,7 +239,7 @@ Batas dan pemeriksaan yang diterapkan (`load_valid_image()`):
 
 - Prototipe identifikasi awal; **bukan** pengganti pemeriksaan ahli atau uji laboratorium.
 - Riwayat dan cache bersifat per-sesi (tidak tersimpan di database/disk).
-- Model **tidak** disertakan dalam repository; pengguna harus mengunduhnya terpisah.
+- Model **tidak** disertakan dalam repository; aplikasi mengunduhnya otomatis pada prediksi pertama (membutuhkan akses internet), atau dapat disiapkan manual sesuai Bagian 8.
 - Inferensi ResNet50 pada CPU dapat memakan beberapa detik pada permintaan pertama (pemuatan model).
 - Hanya menerima JPG/JPEG/PNG ≤ 10 MB dan ≤ 25 MP.
 - Pemetaan indeks kelas tidak tertanam pada file `.keras`; jika model dilatih ulang dengan urutan kelas lain, `CLASS_NAMES` wajib disesuaikan.
@@ -279,6 +281,6 @@ Gunakan `unittest` bawaan Python (tanpa dependensi tambahan) dari direktori proy
 python -m unittest discover -s tests -v
 ```
 
-Suite mencakup `test_basics.py` (impor, kompilasi, struktur, dependensi, model), `test_image_upload.py` (validasi unggahan), `test_prediction.py` (preprocessing & urutan kelas), `test_cache.py` (cache prediksi), `test_history_clear.py` (riwayat), dan `test_ui.py` (antarmuka & regresi), dengan `tests/helpers.py` sebagai utilitas bersama.
+Suite mencakup `test_basics.py` (impor, kompilasi, struktur, dependensi, model), `test_model_download.py` (penyediaan & verifikasi model), `test_image_upload.py` (validasi unggahan), `test_prediction.py` (preprocessing & urutan kelas), `test_cache.py` (cache prediksi), `test_history_clear.py` (riwayat), dan `test_ui.py` (antarmuka & regresi), dengan `tests/helpers.py` sebagai utilitas bersama.
 
 Pengujian model asli pada 12 sampel berlabel PlantVillage di `test_prediction.py` hanya dijalankan bila variabel lingkungan `TOMATOCARE_DATASET_DIR` menunjuk ke direktori dataset; bila tidak diatur, pengujian tersebut dilewati dengan alasan yang jelas dan seluruh pengujian lain tetap berjalan. Detail verifikasi model ada di `MODEL_SETUP.md`, sedangkan checklist pemeriksaan setelah deployment ada di `DEPLOYMENT.md` bagian 6.

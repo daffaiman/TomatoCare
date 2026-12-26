@@ -31,9 +31,17 @@ Model lama (tetap dipertahankan, bukan default):
 | Ukuran | `216937093` byte |
 | SHA-256 | `73578e7fa3c004bc8441d713db925edad849ae10eb4c18560b2efb9bf67c4623` |
 
-## 3. Cara mengunduh dan menempatkan model
+## 3. Penyediaan model
 
-### PowerShell (Windows)
+### Otomatis oleh aplikasi (default)
+
+Saat prediksi pertama memerlukan model, `app.py` memeriksa `MODEL_PATH`. Jika berkas belum ada (atau ukuran/SHA-256-nya tidak sesuai), aplikasi mengunduh aset v2.0.0 secara streaming (`requests.get(..., stream=True, timeout=(10, 60))`, potongan 1 MiB, batas total 600 detik) ke berkas sementara di folder `models/`, memvalidasi ukuran `197878855` byte dan SHA-256 `bf901d88...c8d1bf`, lalu memindahkannya secara atomik ke `MODEL_PATH`. Berkas yang gagal validasi dibuang dan **tidak pernah dimuat**. Berkat `@st.cache_resource` dan penyimpanan di disk, pengunduhan tidak diulang pada prediksi berikutnya. Jika unduhan gagal, panel hasil menampilkan pesan error beserta tautan Release v2.0.0 dan aplikasi tetap berjalan.
+
+### Manual (opsional)
+
+Anda dapat menyiapkan berkas lebih dulu agar tidak ada waktu tunggu unduhan pada prediksi pertama.
+
+#### PowerShell (Windows)
 
 ```powershell
 cd "C:\S2 Ilmu Komputer\Data Science\TomatoCare"
@@ -44,7 +52,7 @@ Invoke-WebRequest `
 Get-FileHash -Algorithm SHA256 "models\resnet50_tomato_clean_final.keras"
 ```
 
-### curl (macOS / Linux / Git Bash)
+#### curl (macOS / Linux / Git Bash)
 
 ```bash
 mkdir -p models
@@ -53,7 +61,7 @@ curl -L --fail -o models/resnet50_tomato_clean_final.keras \
 sha256sum models/resnet50_tomato_clean_final.keras
 ```
 
-### Browser
+#### Browser
 
 1. Buka https://github.com/daffaiman/TomatoCare/releases/tag/v2.0.0
 2. Unduh aset `resnet50_tomato_clean_final.keras` pada bagian **Assets**.
@@ -83,7 +91,7 @@ Jadi, meskipun `streamlit run` dipanggil dari direktori lain, aplikasi tetap men
 <direktori app.py>/models/resnet50_tomato_clean_final.keras
 ```
 
-Jika berkas tidak ada, panel hasil prediksi menampilkan pesan error yang jelas beserta tautan Release v2.0.0 dan arahan untuk melihat `MODEL_SETUP.md` ? aplikasi tidak crash.
+Folder `models/` dibuat otomatis bila belum ada. Jika berkas belum ada, aplikasi mengunduhnya otomatis sesuai Bagian 3; bila pengunduhan/validasi gagal, panel hasil prediksi menampilkan pesan error yang jelas beserta tautan Release v2.0.0 dan arahan untuk melihat `MODEL_SETUP.md`, tanpa memuat model yang tidak valid dan tanpa crash.
 
 ## 5. Spesifikasi model (terverifikasi dari arsip `.keras`)
 
@@ -116,8 +124,8 @@ Arsip model **tidak** berisi `class_names`, `class_indices`, atau `class_to_inde
 
 | Gejala | Penyebab / Solusi |
 | --- | --- |
-| Pesan "File model tidak ditemukan" | File belum ada di `models/` atau nama salah. Unduh sesuai Bagian 3. |
-| Error saat `load_model` / file gagal dibuka | Unduhan terpotong; cek SHA-256 dan ukuran lalu unduh ulang. |
+| Pesan "Model gagal disiapkan ..." | Unduhan otomatis gagal (koneksi/timeout/HTTP) atau ukuran/SHA-256 tidak cocok. Periksa internet lalu coba lagi; atau unduh manual sesuai Bagian 3. |
+| Error saat `load_model` / file gagal dibuka | Berkas lokal rusak; aplikasi mencoba mengunduh ulang otomatis. Bila masih gagal, cek SHA-256 dan ukuran lalu unduh manual. |
+| Rerun Streamlit tidak mengunduh ulang model | Normal: model tersimpan di `MODEL_PATH` dan `@st.cache_resource` menjaga pemuatan sekali per proses. |
 | `ModuleNotFoundError` saat memuat model | Jalankan `pip install -r requirements.txt` di virtual environment yang aktif (Keras 3.15.1 + TensorFlow 2.22.0). |
 | Prediksi terasa lambat pada CPU | Normal untuk ResNet50 (~189 MiB); pemuatan hanya sekali per proses berkat `@st.cache_resource`. |
-| Rerun Streamlit tidak mengunduh ulang model | Model berada di disk lokal, bukan diunduh otomatis oleh aplikasi. |

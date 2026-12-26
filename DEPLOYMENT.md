@@ -12,24 +12,21 @@ Dokumen ini menjelaskan persiapan dan langkah deployment **Streamlit Community C
 | --- | --- |
 | Repository | `https://github.com/daffaiman/TomatoCare` (**publik**, branch default `main`) |
 | Titik masuk | `app.py` |
-| Dependensi | `requirements.txt` (5 pin eksak, teruji pada Python 3.11.9) |
+| Dependensi | `requirements.txt` (6 pin eksak, teruji pada Python 3.11.9, termasuk `requests==2.34.2`) |
 | Konfigurasi | `.streamlit/config.toml` ? `[server] maxUploadSize = 10` |
 | Path model | Absolut relatif terhadap `app.py`: `<root>/models/resnet50_tomato_clean_final.keras` |
 | Model di Git | **Tidak**; `models/` dan `*.keras` dikecualikan oleh `.gitignore` |
 | Distribusi model utama | GitHub Release `v2.0.0`, aset `resnet50_tomato_clean_final.keras` (197.878.855 byte, SHA-256 `bf901d88a6b5387b5078dff8c7d3508b4281c3dd667aebd244a925c156c8d1bf`) |
+| Penyediaan saat runtime | Unduh otomatis streaming dari Release v2.0.0 ke `MODEL_PATH` bila belum tersedia, dengan validasi ukuran + SHA-256 dan timeout; folder `models/` dibuat otomatis |
 | Model lama | GitHub Release `v1.0.0` (`resnet50_tomato_final.keras`, 216.937.093 byte, SHA-256 `73578e7fa3c004bc8441d713db925edad849ae10eb4c18560b2efb9bf67c4623`) **tetap dipertahankan** untuk referensi/rollback, bukan model default aplikasi |
-| Error model hilang | Aplikasi menampilkan pesan jelas + tautan unduhan v2.0.0, tidak menampilkan traceback |
+| Error model gagal disiapkan | Aplikasi menampilkan pesan jelas + tautan unduhan v2.0.0, tidak memuat berkas tidak valid, tidak menampilkan traceback |
 | File rahasia | Tidak ada di repository; `.env`, `secrets.toml` dikecualikan |
 
 ---
 
 ## 2. Perhatian utama: model ~189 MiB
 
-Streamlit Community Cloud menjalankan aplikasi dari kloning repository GitHub. Karena model **tidak** berada di repository, aplikasi yang di-deploy langsung akan menampilkan pesan:
-
-> "File model tidak ditemukan. Prediksi belum dapat dijalankan."
-
-disertai tautan ke Release v2.0.0. Ini **bukan** bug kode, melainkan konsekuensi dari desain distribusi model terpisah.
+Streamlit Community Cloud menjalankan aplikasi dari kloning repository GitHub. Karena model **tidak** berada di repository, kini aplikasi mengunduhnya sendiri dari Release v2.0.0 pada prediksi pertama ke `<root>/models/resnet50_tomato_clean_final.keras` (Opsi B di bawah), sehingga deployment langsung dapat menjalankan prediksi tanpa LFS. Unduhan memakan waktu *cold start* untuk ~189 MiB dan bergantung pada koneksi keluar ke GitHub; bila gagal, aplikasi menampilkan pesan error yang jelas beserta tautan unduhan manual.
 
 GitHub memblokir file > 100 MiB pada Git biasa, sehingga model tidak bisa di-commit langsung. Pilihan yang tersedia:
 
@@ -61,9 +58,9 @@ Catatan:
 - Periksa kuota LFS akun GitHub sebelum push berulang (unduhan/refresh Community Cloud mengonsumsi bandwidth LFS).
 - Jika tidak ingin mengubah repository utama, gunakan fork atau branch khusus deployment.
 
-### Opsi B: Unduh model saat runtime (perlu perubahan kode)
+### Opsi B (aktif): Unduh model otomatis saat runtime
 
-Model tetap tidak disimpan di repository; aplikasi mengunduhnya dari URL publik saat startup ke `models/`. **Perubahan ini belum diimplementasikan** karena berpotensi menambah waktu *cold start* ~189 MiB, bergantung pada ketersediaan URL eksternal, serta menyimpan file pada filesystem ephemeral. Bila dipilih, tambahkan logika unduh + verifikasi SHA-256 yang mirip dengan panduan `MODEL_SETUP.md`, lengkapi dependensi/timeout, dan uji batas memori/disk platform.
+Model tetap tidak disimpan di repository; `app.py` mengunduhnya dari URL publik Release v2.0.0 saat `load_model()` pertama kali diperlukan, ke `MODEL_PATH` pada filesystem ephemeral container. Pengunduhan memakai `requests.get(..., stream=True, timeout=(10, 60))` dengan potongan 1 MiB dan batas total 600 detik, menulis ke berkas sementara, memvalidasi ukuran (`197878855` byte) dan SHA-256, lalu memindahkannya secara atomik. Folder `models/` dibuat otomatis; `@st.cache_resource` dan berkas di disk mencegah unduhan ulang pada prediksi berikutnya. Jika unduhan/error jaringan/checksum gagal, berkas sementara dibersihkan, model tidak dimuat, dan pesan error yang jelas ditampilkan. Perhatikan waktu *cold start* ~189 MiB serta ruang disk/memori container.
 
 ### Opsi C: Hosting mandiri (VM / container)
 
@@ -98,9 +95,10 @@ tensorflow==2.22.0
 keras==3.15.1
 numpy==2.4.6
 Pillow==11.3.0
+requests==2.34.2
 ```
 
-- Semua library di atas benar-benar diimpor/digunakan oleh `app.py` (langsung atau sebagai backend Keras); tidak ada dependensi yang tidak terpakai.
+- Semua library di atas benar-benar diimpor/digunakan oleh `app.py` (langsung atau sebagai backend Keras); `requests` dipakai untuk pengunduhan model otomatis.
 - Kombinasi versi ini teruji lokal pada **Python 3.11.9** (lihat laporan pengujian `tests/`). Karena pin eksak, hindari mengubah satu versi tanpa menguji ulang seluruh suite.
 - TensorFlow menghasilkan pesan informasi oneDNN/`tf.reset_default_graph` di log; itu bukan error aplikasi.
 
@@ -125,14 +123,14 @@ Lakukan pengujian nyata pada URL hasil deployment:
 3. Rerun (interaksi lain / refresh ringan) ? tidak ada inferensi ulang untuk gambar yang sama; riwayat tidak bertambah ganda.
 4. Klik **??? Hapus Riwayat** ? riwayat kosong, tidak otomatis terisi kembali; unggah ulang gambar yang sama ? tercatat lagi tanpa error.
 5. Unggah file rusak/kosong/terpotong/> 10 MB ? pesan error ramah, aplikasi tetap berjalan.
-6. Periksa **Manage app ? Logs** untuk OOM, timeout, atau kegagalan unduh LFS.
+6. Periksa **Manage app ? Logs** untuk OOM, timeout, atau kegagalan unduh model otomatis dari GitHub Release v2.0.0.
 7. Uji pada layar sempit (mobile browser) untuk memastikan kolom/tabel tetap dapat digulir.
 
 ---
 
 ## 7. Batasan platform yang perlu diperhatikan
 
-- Tanpa model di branch deployment, prediksi tidak berjalan (lihat Bagian 2).
+- Prediksi pertama memerlukan akses internet keluar ke GitHub untuk mengunduh ~189 MiB (lihat Bagian 2 Opsi B); tanpa akses tersebut, aplikasi menampilkan pesan error dan prediksi tidak berjalan.
 - Community Cloud menggunakan container dengan resource terbatas; ResNet50 ~189 MiB dapat memicu *cold start* lambat atau kehabisan memori pada paket/gratis tertentu.
 - Kuota bandwidth Git LFS dan batas ukuran unggahan/penyimpanan platform dapat berubah; verifikasi kebijakan terbaru GitHub dan Streamlit sebelum produksi.
 - Riwayat tidak persisten antar-sesi/pengguna; dibutuhkan database bila fitur tersebut diperlukan di produksi.

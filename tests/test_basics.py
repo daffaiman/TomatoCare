@@ -9,6 +9,7 @@ from pathlib import Path
 
 import keras
 import numpy
+import requests
 import streamlit
 import tensorflow
 import tomllib
@@ -35,6 +36,7 @@ class BasicsTests(unittest.TestCase):
             (keras, "3.15.1"),
             (numpy, "2.4.6"),
             (Image, "11.3.0"),
+            (requests, "2.34.2"),
         ):
             with self.subTest(module=module.__name__):
                 self.assertEqual(module.__version__, expected)
@@ -81,7 +83,7 @@ class BasicsTests(unittest.TestCase):
             ).splitlines()
             if line.strip() and not line.startswith("#")
         ]
-        self.assertEqual(len(lines), 5)
+        self.assertEqual(len(lines), 6)
         for line in lines:
             name, version = line.split("==")
             with self.subTest(package=name):
